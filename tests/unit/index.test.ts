@@ -209,6 +209,25 @@ describe('public surface', () => {
     }
     expect(pkg.exports['./package.json']).toBe('./package.json')
   })
+
+  // A sample can import a subpath the source tree happily resolves and the published package refuses, so the
+  // list a caller can reach is pinned here rather than only in a workflow build.
+  it('exports every runtime subpath and nothing else', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      exports: Record<string, Record<string, Record<string, string>>>
+    }
+    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './browser', './node', './node/fs', './package.json'])
+    const files: Record<string, string> = {
+      './node': './dist/esm/runtime/node/index.js',
+      './node/fs': './dist/esm/runtime/node/fs.js',
+      './browser': './dist/esm/runtime/browser/index.js',
+    }
+    for (const [subpath, esm] of Object.entries(files)) {
+      expect(pkg.exports[subpath].import.default).toBe(esm)
+      expect(pkg.exports[subpath].require.default).toBe(esm.replace('/esm/', '/cjs/'))
+      expect(pkg.exports[subpath].import.types).toBe(esm.replace(/\.js$/, '.d.ts'))
+    }
+  })
 })
 
 describe('the core type-check project', () => {
