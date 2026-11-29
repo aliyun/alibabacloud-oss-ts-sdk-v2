@@ -114,8 +114,17 @@ const scenarios = [
 
   scenario('PUT', `/${BUCKET}/dir/hello.json`, undefined, [{ headers: { etag: '"etag-1"' } }]),
 
-  // Reserved for the rejected upload: a route that exists proves the request never reached the socket.
+  // A one-shot stream, buffered whole before sending.
   scenario('PUT', `/${BUCKET}/dir/one-shot.txt`, undefined, [{ headers: { etag: '"etag-3"' } }]),
+
+  // Exists so that a count of zero on it proves a failing body never reached the socket.
+  scenario('PUT', `/${BUCKET}/dir/one-shot-fails.txt`, undefined, [{ headers: { etag: '"etag-7"' } }]),
+
+  // Refused once: a consumed body cannot be replayed, so the failure reaches the caller.
+  scenario('PUT', `/${BUCKET}/dir/one-shot-flaky.txt`, undefined, [
+    { status: 503, body: INTERNAL_ERROR, headers: ERROR_HEADERS },
+    { headers: { ...BASE_HEADERS, etag: '"etag-6"' } },
+  ]),
 
   // The upload-by-path cases: a file the test wrote, handed over as a path.
   scenario('PUT', `/${BUCKET}/dir/from-file.txt`, undefined, [{ headers: { etag: '"etag-4"' } }]),
