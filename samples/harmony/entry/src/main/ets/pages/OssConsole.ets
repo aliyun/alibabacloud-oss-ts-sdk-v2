@@ -4,9 +4,9 @@ import fs from '@ohos.file.fs'
 import { BusinessError } from '@ohos.base'
 import {
   Client,
-  fileBody,
   DeleteBucket,
   DeleteObject,
+  fileBody,
   FileSinkFactory,
   FileSinkOptions,
   GetObject,

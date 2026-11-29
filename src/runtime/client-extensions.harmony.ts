@@ -14,7 +14,11 @@ interface ClientApi {
   send<I, O>(command: Command<I, O>, options?: OperationOptions): Promise<O>
 }
 
-/** Uploads a local file. The path is opened by `fileBody`; this function does not read it into one buffer. */
+/**
+ * Uploads the file at `path`, opened by `fileBody`, so the caller hands over a path rather than the file's
+ * bytes. `@ohos.net.http` takes a request body as one buffer, so the transport still assembles the whole body
+ * from the file before it sends.
+ */
 export async function putObjectFromFile(
   client: ClientApi,
   request: PutObjectRequest,
