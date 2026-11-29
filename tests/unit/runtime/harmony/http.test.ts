@@ -8,7 +8,7 @@ import {
 } from '../../../../src/runtime/harmony/http.js'
 import type { RawHeaders } from '../../../../src/runtime/harmony/headers.js'
 import type { AbortSignalLike } from '../../../../src/utils/abort.js'
-import type { ByteContent, ByteSink, ByteSinkFactory, RequestMessage, StreamLike } from '../../../../src/transport/types.js'
+import type { ByteContent, ByteSink, ByteSinkFactory, ByteSource, RequestMessage, StreamLike } from '../../../../src/transport/types.js'
 import { toOneShotSinkFactory, MemorySinkFactory, TransportCapabilityType } from '../../../../src/transport/types.js'
 import { bytesBody, stringBody, streamBody } from '../../../../src/transport/content.js'
 import {
@@ -85,6 +85,16 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength)
   new Uint8Array(buffer).set(bytes)
   return buffer
+}
+
+/** A `ByteSource` that hands out the given chunks and then ends, as any cursor must. */
+function cursor(chunks: Uint8Array[]): ByteSource {
+  let next = 0
+  return {
+    read(): Promise<Uint8Array | null> {
+      return Promise.resolve(next < chunks.length ? chunks[next++] : null)
+    },
+  }
 }
 
 /** One streamed call: the test pushes the platform events through `emit*`, then settles the status. */
@@ -340,14 +350,64 @@ describe('createHarmonyTransport', () => {
     expect(Array.from(new Uint8Array(sent))).toEqual([1, 2, 3])
   })
 
-  it('rejects a one-shot streaming body with SerializationError without opening a request', async () => {
+  it('sends a one-shot stream, buffered whole before the request goes out', async () => {
     const fake = fakeModule(replyWith(''))
-    const body: StreamLike = { read: () => Promise.resolve(null) }
+    const body = streamBody(cursor([utf8Encode('first '), utf8Encode('half')]))
 
-    await expect(
-      createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body: streamBody(body) }), {}),
-    ).rejects.toBeInstanceOf(SerializationError)
-    expect(fake.created).toBe(0)
+    await createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {})
+
+    const sent = fake.calls[0].options.extraData
+    expect(sent instanceof ArrayBuffer).toBe(true)
+    if (sent instanceof ArrayBuffer) expect(utf8Decode(new Uint8Array(sent))).toBe('first half')
+    expect(fake.created).toBe(1)
+  })
+
+  // Without a declared length to size the buffer, the chunks are held until they can be joined.
+  it('joins the chunks of a body that declares no length', async () => {
+    const fake = fakeModule(replyWith(''))
+    const body: ByteContent = {
+      length: undefined,
+      oneShot: true,
+      source: () => cursor([utf8Encode('abc'), utf8Encode('de')]),
+    }
+
+    await createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {})
+
+    const sent = fake.calls[0].options.extraData
+    if (!(sent instanceof ArrayBuffer)) throw new Error('netstack takes the body as one ArrayBuffer')
+    expect(utf8Decode(new Uint8Array(sent))).toBe('abcde')
+  })
+
+  // Declared and delivered only agree in the easy case; either way the bytes that arrive are what is sent.
+  it('sends only the bytes a body shorter than its declared length delivered', async () => {
+    const fake = fakeModule(replyWith(''))
+    const body: ByteContent = {
+      length: 5,
+      oneShot: false,
+      source: () => cursor([utf8Encode('ab')]),
+    }
+
+    await createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {})
+
+    const sent = fake.calls[0].options.extraData
+    if (!(sent instanceof ArrayBuffer)) throw new Error('netstack takes the body as one ArrayBuffer')
+    expect(sent.byteLength).toBe(2)
+    expect(utf8Decode(new Uint8Array(sent))).toBe('ab')
+  })
+
+  it('sends every byte of a body that overruns its declared length', async () => {
+    const fake = fakeModule(replyWith(''))
+    const body: ByteContent = {
+      length: 2,
+      oneShot: false,
+      source: () => cursor([utf8Encode('abc'), utf8Encode('de')]),
+    }
+
+    await createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {})
+
+    const sent = fake.calls[0].options.extraData
+    if (!(sent instanceof ArrayBuffer)) throw new Error('netstack takes the body as one ArrayBuffer')
+    expect(utf8Decode(new Uint8Array(sent))).toBe('abcde')
   })
 
   it('cancels a cursor-only body once it has been drained', async () => {
@@ -397,6 +457,50 @@ describe('createHarmonyTransport', () => {
 
     await expect(createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {})).rejects.toBe(boom)
     expect(canceled).toBe(1)
+    expect(fake.created).toBe(0)
+  })
+
+  // Bytes already placed in the buffer do not survive the failure: no request is opened with half a body.
+  it('rejects when a read fails after the preallocated buffer was partly filled', async () => {
+    const fake = fakeModule(replyWith(''))
+    const boom = new Error('the file vanished mid-read')
+    let canceled = 0
+    let taken = 0
+    const body: ByteContent = {
+      length: 8,
+      oneShot: false,
+      source: () => ({
+        read: () => {
+          if (taken === 0) {
+            taken = 1
+            return Promise.resolve(utf8Encode('abcd'))
+          }
+          return Promise.reject(boom)
+        },
+        cancel: () => {
+          canceled++
+          return Promise.resolve()
+        },
+      }),
+    }
+
+    await expect(createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {})).rejects.toBe(boom)
+    expect(canceled).toBe(1)
+    expect(fake.created).toBe(0)
+  })
+
+  // The allocation is up front, so an impossible declared length fails here rather than as a short body sent.
+  it('rejects a body whose declared length cannot be allocated, before opening a request', async () => {
+    const fake = fakeModule(replyWith(''))
+    const body: ByteContent = {
+      length: 2 ** 62,
+      oneShot: false,
+      source: () => cursor([utf8Encode('few')]),
+    }
+
+    await expect(
+      createHarmonyTransport({ http: fake }).send(request({ method: 'PUT', body }), {}),
+    ).rejects.toBeInstanceOf(RangeError)
     expect(fake.created).toBe(0)
   })
 

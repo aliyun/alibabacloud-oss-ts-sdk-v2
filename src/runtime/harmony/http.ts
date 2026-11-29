@@ -146,7 +146,7 @@ function translateNativeError(error: Error): Error {
 /** The five methods netstack refuses to put a body on, folding their `extraData` into the URL instead. */
 const BODYLESS_METHODS = ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'CONNECT']
 
-/** Materializes replayable request bodies and rejects unsupported body forms. */
+/** Puts a request body into the one whole buffer netstack takes. */
 function extraData(
   method: string,
   body: ByteContent | undefined,
@@ -159,29 +159,46 @@ function extraData(
         ': @ohos.net.http appends it to the query string instead of sending it, which would invalidate the signature',
     )
   }
-  if (body.oneShot) {
-    throw new SerializationError(
-      'this runtime cannot stream a request body: @ohos.net.http takes the whole body up front. Pass a Uint8Array, a string, or a FileContent.',
-    )
-  }
   if (body instanceof BytesContent || body instanceof StringContent) {
     return new Uint8Array(body.bytes).buffer
   }
   return drain(body)
 }
 
-/** Drains a replayable cursor-only `ByteContent` into one contiguous buffer. */
+/**
+ * Collects a body into one ArrayBuffer, the only shape netstack takes: it sends the buffer's own length,
+ * so a view onto a larger buffer is not usable. A declared length is what lets the bytes be placed once,
+ * as they arrive, rather than held and joined afterwards.
+ */
 async function drain(body: ByteContent): Promise<ArrayBufferLike> {
+  const declared = body.length
+  const fixed = declared !== undefined && declared >= 0 ? new Uint8Array(declared) : undefined
   const source = body.source()
   const chunks: Uint8Array[] = []
+  let at = 0
+  let overflow = false
   try {
     for (;;) {
       const chunk = await source.read()
       if (chunk === null) break
+      if (fixed !== undefined && !overflow) {
+        if (at + chunk.byteLength <= fixed.byteLength) {
+          fixed.set(chunk, at)
+          at += chunk.byteLength
+          continue
+        }
+        // Longer than declared: keep what was written and collect the rest as an undeclared body would.
+        chunks.push(fixed.subarray(0, at))
+        overflow = true
+      }
       chunks.push(chunk)
+      at += chunk.byteLength
     }
   } finally {
     await source.cancel?.()
+  }
+  if (fixed !== undefined && !overflow) {
+    return at === fixed.byteLength ? fixed.buffer : fixed.slice(0, at).buffer
   }
   return concatBytes(chunks).buffer
 }
@@ -356,11 +373,11 @@ function parseProxy(proxyHost: string): HarmonyHttpProxy | undefined {
  *
  * Platform limitations:
  *
- * 1. **Request bodies are buffered,** and a buffered response is capped at 100 MiB. A one-shot
- *    `StreamContent` request body raises `SerializationError`; a replayable body (bytes, string, or a
- *    `FileContent`) is drained into memory and sent whole, and a larger object needs ranged requests.
- *    Upload progress is still observable: netstack reports the buffered body draining to the socket. A
- *    response with a `sinkFactory` is streamed, and `maxLimit` bounds a buffered body only.
+ * 1. **Request bodies are buffered,** and a buffered response is capped at 100 MiB. netstack cannot read a
+ *    body in pieces, so any body — bytes, a string, a `FileContent`, or a one-shot `StreamContent` — is
+ *    drained into one ArrayBuffer before it is sent, and a larger object needs ranged requests. Upload
+ *    progress is still observable: netstack reports the buffered body draining to the socket. A response
+ *    with a `sinkFactory` is streamed, and `maxLimit` bounds a buffered body only.
  * 2. **`readWriteTimeoutMs` is ignored.** netstack exposes a whole-transfer deadline rather than an
  *    idle deadline; a total request budget can be supplied through `signal`.
  * 3. **The `User-Agent` names no platform.** `Config.userAgent` does reach the network.
