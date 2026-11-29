@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium'
 import netstack from '@ohos.net.http'
-import { GetObject, MemorySinkFactory, OperationError, PutObject, SerializationError, ServiceError, streamBody } from '../../../Index'
+import { FileSinkFactory, GetObject, MemorySinkFactory, OperationError, PutObject, SerializationError, ServiceError, streamBody } from '../../../Index'
 import { SingleChunkStream } from '../unit/MockSupport'
 import { BUCKET, CollectingSinkFactory, createClient, OBJECT_BODY, probeCount, STUB, STREAM_HALF, STREAM_LENGTH } from './Stubs'
 
@@ -271,6 +271,39 @@ export default function transportTest() {
       expect(factory.written).assertEqual(0)
       // One attempt: the refusal earns no retry.
       expect(await probeCount('count', 'GET', path)).assertEqual(before + 1)
+    })
+
+    // A file the case wrote with the platform's own fs, uploaded by path: the transport reads it in chunks
+    // and hands netstack one buffer, so what the stub took is exactly the file's length.
+    it('uploads a local file given by path', 0, async () => {
+      const route = '/' + BUCKET + '/dir/from-file.txt'
+      const source = 'upload-by-path.txt'
+      const sink = new FileSinkFactory(source).supplier(-1, {})
+      await sink.write(new Uint8Array([104, 101, 108, 108, 111]))
+      await sink.close?.()
+
+      const result = await createClient().putObjectFromFile({ bucket: BUCKET, key: 'dir/from-file.txt' }, source)
+
+      expect(result.statusCode).assertEqual(200)
+      expect(result.etag ?? '').assertEqual('"etag-4"')
+      expect(await probeCount('count', 'PUT', route)).assertEqual(1)
+      expect(await probeCount('bytes', 'PUT', route)).assertEqual(5)
+    })
+
+    // The retry has to read the file again, which is what a replayable body buys: a one-shot would have had
+    // to keep the bytes across attempts, or send nothing the second time.
+    it('reads the file again for each attempt', 0, async () => {
+      const route = '/' + BUCKET + '/dir/from-file-flaky.txt'
+      const source = 'upload-by-path-retried.txt'
+      const sink = new FileSinkFactory(source).supplier(-1, {})
+      await sink.write(new Uint8Array([104, 101, 108, 108, 111]))
+      await sink.close?.()
+
+      const result = await createClient().putObjectFromFile({ bucket: BUCKET, key: 'dir/from-file-flaky.txt' }, source)
+
+      expect(result.etag ?? '').assertEqual('"etag-5"')
+      expect(await probeCount('count', 'PUT', route)).assertEqual(2)
+      expect(await probeCount('bytes', 'PUT', route)).assertEqual(10)
     })
   })
 }
