@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium'
 import netstack from '@ohos.net.http'
-import { FileSinkFactory, GetObject, MemorySinkFactory, OperationError, PutObject, SerializationError, ServiceError, streamBody } from '../../../Index'
-import { SingleChunkStream } from '../unit/MockSupport'
+import { FileSinkFactory, GetObject, MemorySinkFactory, OperationError, PutObject, ServiceError, streamBody } from '../../../Index'
+import { FailingStream, SingleChunkStream } from '../unit/MockSupport'
 import { BUCKET, CollectingSinkFactory, createClient, OBJECT_BODY, probeCount, STUB, STREAM_HALF, STREAM_LENGTH } from './Stubs'
 
 /** A netstack `BusinessError`: an `Error` carrying a numeric code. */
@@ -81,15 +81,33 @@ export default function transportTest() {
       expect(await probeCount('bytes', 'PUT', path)).assertEqual(7)
     })
 
-    it('rejects a one-shot request body before sending it', 0, async () => {
+    // netstack takes a body whole, so the cursor is read into that body before the request goes out.
+    it('uploads a one-shot stream, buffered before sending', 0, async () => {
       const path = '/' + BUCKET + '/dir/one-shot.txt'
+      const result = await createClient().send(
+        new PutObject({
+          bucket: BUCKET,
+          key: 'dir/one-shot.txt',
+          body: streamBody(new SingleChunkStream(new Uint8Array([1, 2, 3]))),
+        }),
+      )
+
+      expect(result.statusCode).assertEqual(200)
+      expect(result.etag ?? '').assertEqual('"etag-3"')
+      expect(await probeCount('count', 'PUT', path)).assertEqual(1)
+      expect(await probeCount('bytes', 'PUT', path)).assertEqual(3)
+    })
+
+    // The attempt read the declared number of bytes and cannot make another: the 503 reaches the caller.
+    it('reports a one-shot stream failure without retrying it', 0, async () => {
+      const path = '/' + BUCKET + '/dir/one-shot-flaky.txt'
       let error: Error | undefined
       try {
         await createClient().send(
           new PutObject({
             bucket: BUCKET,
-            key: 'dir/one-shot.txt',
-            body: streamBody(new SingleChunkStream(new Uint8Array([1, 2, 3]))),
+            key: 'dir/one-shot-flaky.txt',
+            body: streamBody(new SingleChunkStream(new Uint8Array([1, 2, 3])), { length: 3 }),
           }),
         )
       } catch (caught) {
@@ -98,8 +116,36 @@ export default function transportTest() {
 
       expect(error instanceof OperationError).assertTrue()
       if (error instanceof OperationError) {
-        expect(error.contains((cause) => cause instanceof SerializationError) instanceof SerializationError).assertTrue()
+        expect(error.contains((cause) => cause instanceof ServiceError) instanceof ServiceError).assertTrue()
       }
+      expect(await probeCount('count', 'PUT', path)).assertEqual(1)
+      expect(await probeCount('bytes', 'PUT', path)).assertEqual(3)
+    })
+
+    // A cursor that gives out then fails must not become a partial upload: the buffer was half filled when
+    // the read rejected, so no request is opened, the cursor is released, and the cause survives.
+    it('sends nothing when the body fails while being buffered', 0, async () => {
+      const path = '/' + BUCKET + '/dir/one-shot-fails.txt'
+      const boom = new Error('the stream failed mid-body')
+      const cursor = new FailingStream([new Uint8Array([1, 2, 3])], boom)
+      let error: Error | undefined
+      try {
+        await createClient().send(
+          new PutObject({
+            bucket: BUCKET,
+            key: 'dir/one-shot-fails.txt',
+            body: streamBody(cursor, { length: 9 }),
+          }),
+        )
+      } catch (caught) {
+        error = caught as Error
+      }
+
+      expect(error instanceof OperationError).assertTrue()
+      if (error instanceof OperationError) {
+        expect(error.contains((cause) => cause === boom) === boom).assertTrue()
+      }
+      expect(cursor.cancels).assertEqual(1)
       expect(await probeCount('count', 'PUT', path)).assertEqual(0)
     })
 

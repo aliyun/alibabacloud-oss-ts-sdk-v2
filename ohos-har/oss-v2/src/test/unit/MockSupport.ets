@@ -35,6 +35,37 @@ export class SingleChunkStream implements StreamLike {
   }
 }
 
+/** A cursor that hands out `chunks` and then fails, counting the cancellations it was given. */
+export class FailingStream implements StreamLike {
+  private readonly chunks: Uint8Array[]
+  private readonly failure: Error
+  private next: number = 0
+  private canceled: number = 0
+
+  constructor(chunks: Uint8Array[], failure: Error) {
+    this.chunks = chunks
+    this.failure = failure
+  }
+
+  get cancels(): number {
+    return this.canceled
+  }
+
+  read(): Promise<Uint8Array | null> {
+    if (this.next < this.chunks.length) {
+      const chunk = this.chunks[this.next]
+      this.next = this.next + 1
+      return Promise.resolve(chunk)
+    }
+    return Promise.reject(this.failure)
+  }
+
+  cancel(): Promise<void> {
+    this.canceled = this.canceled + 1
+    return Promise.resolve()
+  }
+}
+
 export class TextResponseBody implements ResponseBody {
   private readonly value: string
 
