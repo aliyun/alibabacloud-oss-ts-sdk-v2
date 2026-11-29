@@ -117,6 +117,15 @@ const scenarios = [
   // Reserved for the rejected upload: a route that exists proves the request never reached the socket.
   scenario('PUT', `/${BUCKET}/dir/one-shot.txt`, undefined, [{ headers: { etag: '"etag-3"' } }]),
 
+  // The upload-by-path cases: a file the test wrote, handed over as a path.
+  scenario('PUT', `/${BUCKET}/dir/from-file.txt`, undefined, [{ headers: { etag: '"etag-4"' } }]),
+
+  // Refused once, so the second attempt shows whether the body was read from the file again.
+  scenario('PUT', `/${BUCKET}/dir/from-file-flaky.txt`, undefined, [
+    { status: 503, body: INTERNAL_ERROR, headers: ERROR_HEADERS },
+    { headers: { ...BASE_HEADERS, etag: '"etag-5"' } },
+  ]),
+
   // The retry case: refused once, then accepted, so the second attempt's ETag is the one the reader sees.
   scenario('PUT', `/${BUCKET}/dir/flaky.txt`, undefined, [
     { status: 503, body: INTERNAL_ERROR, headers: ERROR_HEADERS },

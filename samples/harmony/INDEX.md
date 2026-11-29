@@ -43,8 +43,11 @@ command line, with the HarmonyOS command-line tools on `PATH` and `DEVECO_SDK_HO
 
 These are limits of `@ohos.net.http`, not of the operations themselves.
 
-- **Request bodies are buffered.** A local file is passed as a path through `fileBody`; the sample does not
-  read it into one `Uint8Array` first. `@ohos.net.http` still takes the whole request body in one buffer.
+- **Request bodies are buffered.** A local file goes in as a path, through `fileBody` or through
+  `putObjectFromFile`, but `@ohos.net.http` still takes the whole request body in one buffer, which the
+  transport reads out of the file before it sends.
+- **A stream cannot be uploaded.** A one-shot body is refused with a `SerializationError`, so a body is a
+  string, a `Uint8Array`, or a `FileContent` — never a cursor that can only be read once.
 - **A buffered response is capped at 100 MiB.** A larger download takes a `sinkFactory` instead. See
   [UseMemorySink.ets](entry/src/main/ets/scenario/UseMemorySink.ets) and
   [UseFileSink.ets](entry/src/main/ets/scenario/UseFileSink.ets).
