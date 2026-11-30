@@ -62,7 +62,9 @@ export class OssFs {
 }
 
 export {
+  HandleClosedError,
   ObjectFileHandle,
+  PositionError,
   ReadOnlyFileHandle,
   type OpenOptions,
   type ObjectInfo,

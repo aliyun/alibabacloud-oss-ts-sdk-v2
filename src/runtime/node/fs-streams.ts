@@ -13,10 +13,6 @@ export interface PrefetchOptions {
   enablePrefetch?: boolean
   /** Maximum number of chunks to fetch concurrently when prefetch is enabled. Defaults to 3. */
   prefetchNum?: number
-  /** Sequential bytes to read before enabling prefetch. Defaults to 20 MiB. */
-  prefetchThreshold?: number
-  /** Out-of-order reads allowed before prefetch is disabled. Defaults to 3. */
-  outOfOrderReadThreshold?: number
   /** Chunk size for prefetched Range requests. Defaults to 6 MiB. */
   chunkSize?: number
 }
@@ -76,8 +72,6 @@ export interface ObjectStreamParams {
 }
 
 const DEFAULT_PREFETCH_NUM = 3
-const DEFAULT_PREFETCH_THRESHOLD = 20 * 1024 * 1024
-const DEFAULT_OUT_OF_ORDER_READ_THRESHOLD = 3
 const DEFAULT_PREFETCH_CHUNK_SIZE = 6 * 1024 * 1024
 const DEFAULT_STREAM_CHUNK_SIZE = 64 * 1024
 
@@ -144,7 +138,7 @@ function header(headers: Record<string, string>, name: string): string | undefin
 function parseContentRange(
   value: string,
 ): { start: number; end: number; size?: number } | undefined {
-  const match = value.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/)
+  const match = value.trim().match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/)
   if (match === null) {
     return undefined
   }
@@ -156,29 +150,42 @@ function parseContentRange(
 }
 
 /**
- * Validates that a ranged response still refers to the same object and start position.
+ * Validates that a ranged response still refers to the same object and byte span.
  *
- * Compares Content-Range, ETag and Last-Modified against the source snapshot.
+ * Compares Content-Range, ETag and Last-Modified against the source snapshot. A missing
+ * or unparseable Content-Range is only tolerated at offset 0, where a full-body 200
+ * response still starts at the requested byte; anywhere else it would silently deliver
+ * the wrong bytes, so it is rejected.
  */
 function checkObjectSame(
   headers: Record<string, string>,
   info: ObjectInfo,
   expectedStart: number,
+  expectedEnd: number,
 ): void {
   const contentRange = header(headers, 'content-range')
-  if (contentRange !== undefined) {
-    const parsed = parseContentRange(contentRange)
-    if (parsed !== undefined) {
-      if (parsed.start !== expectedStart) {
-        throw new Error(
-          `Range start mismatch: expected ${expectedStart}, got ${parsed.start}`,
-        )
-      }
-      if (parsed.size !== undefined && parsed.size !== info.size) {
-        throw new Error(
-          `Object size changed during read: expected ${info.size}, got ${parsed.size}`,
-        )
-      }
+  const parsed = contentRange !== undefined ? parseContentRange(contentRange) : undefined
+  if (parsed === undefined) {
+    if (expectedStart > 0) {
+      throw new Error(
+        `Missing or invalid Content-Range for range read at ${expectedStart}`,
+      )
+    }
+  } else {
+    if (parsed.start !== expectedStart) {
+      throw new Error(
+        `Range start mismatch: expected ${expectedStart}, got ${parsed.start}`,
+      )
+    }
+    if (parsed.end !== expectedEnd) {
+      throw new Error(
+        `Range end mismatch: expected ${expectedEnd}, got ${parsed.end}`,
+      )
+    }
+    if (parsed.size !== undefined && parsed.size !== info.size) {
+      throw new Error(
+        `Object size changed during read: expected ${info.size}, got ${parsed.size}`,
+      )
     }
   }
 
@@ -312,7 +319,7 @@ class PrefetchCursor {
         slot.end,
         this.controller.signal,
       )
-      checkObjectSame(headers, this.context.info, start)
+      checkObjectSame(headers, this.context.info, start, slot.end)
 
       const reader = body.stream()
       try {
@@ -431,7 +438,7 @@ export class PassthroughCursor {
       this.context.end,
       this.controller.signal,
     )
-    checkObjectSame(headers, this.context.info, position)
+    checkObjectSame(headers, this.context.info, position, this.context.end)
     this.currentBody = body
     this.currentReader = body.stream()
   }
@@ -536,7 +543,16 @@ export function createWebReadStream(
   return new ReadableStream<Uint8Array>(
     {
       pull: async (stream): Promise<void> => {
-        const chunk = await cursor.read()
+        let chunk: Uint8Array | null
+        try {
+          chunk = await cursor.read()
+        } catch (error) {
+          // Mirror the Node path's generator finally: abort in-flight fetches and
+          // close the handle before the error surfaces to the consumer.
+          cursor.cancel()
+          if (params.context.autoClose) await params.onAutoClose?.().catch(() => {})
+          throw error
+        }
         if (chunk === null || chunk.byteLength === 0) {
           stream.close()
           if (params.context.autoClose) await params.onAutoClose?.().catch(() => {})
@@ -569,7 +585,10 @@ export function planObjectReadContext(
   const size = info.size
   const start = Math.max(0, options?.start ?? 0)
   const end = options?.end !== undefined ? Math.min(options.end, size - 1) : size - 1
-  const highWaterMark = options?.highWaterMark ?? DEFAULT_STREAM_CHUNK_SIZE
+  const highWaterMark =
+    options?.highWaterMark !== undefined && options.highWaterMark >= 0
+      ? options.highWaterMark
+      : DEFAULT_STREAM_CHUNK_SIZE
   const prefetch = resolvePrefetchOptions(defaults, options)
   return {
     info,
@@ -588,14 +607,20 @@ function resolvePrefetchOptions(
 ): Required<PrefetchOptions> {
   return {
     enablePrefetch: overrides?.enablePrefetch ?? defaults?.enablePrefetch ?? false,
-    prefetchNum: overrides?.prefetchNum ?? defaults?.prefetchNum ?? DEFAULT_PREFETCH_NUM,
-    prefetchThreshold: overrides?.prefetchThreshold ?? defaults?.prefetchThreshold ?? DEFAULT_PREFETCH_THRESHOLD,
-    outOfOrderReadThreshold:
-      overrides?.outOfOrderReadThreshold ??
-      defaults?.outOfOrderReadThreshold ??
-      DEFAULT_OUT_OF_ORDER_READ_THRESHOLD,
-    chunkSize: overrides?.chunkSize ?? defaults?.chunkSize ?? DEFAULT_PREFETCH_CHUNK_SIZE,
+    prefetchNum: positiveOrDefault(
+      overrides?.prefetchNum,
+      positiveOrDefault(defaults?.prefetchNum, DEFAULT_PREFETCH_NUM),
+    ),
+    chunkSize: positiveOrDefault(
+      overrides?.chunkSize,
+      positiveOrDefault(defaults?.chunkSize, DEFAULT_PREFETCH_CHUNK_SIZE),
+    ),
   }
+}
+
+/** Invalid prefetch sizes fall back to the default instead of yielding empty or negative allocations. */
+function positiveOrDefault(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
 }
 
 /** Cursor shared by the two stream implementations. */

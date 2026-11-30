@@ -231,8 +231,17 @@ export class ReadOnlyFileHandle extends ObjectFileHandle {
       position = bufferOrOptions.position
     }
 
-    if (offset < 0 || length < 0 || offset + length > buffer.byteLength) {
+    if (
+      !Number.isInteger(offset) ||
+      !Number.isInteger(length) ||
+      offset < 0 ||
+      length < 0 ||
+      offset + length > buffer.byteLength
+    ) {
       throw new PositionError('Invalid offset or length for read')
+    }
+    if (position !== undefined && position !== null && !Number.isInteger(position)) {
+      throw new PositionError(`Invalid position for read: ${position}`)
     }
 
     const info = await this.stat()
