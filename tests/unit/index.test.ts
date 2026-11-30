@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as sdk from '../../src/index.js'
+import * as node from '../../src/runtime/node/index.js'
+import * as nodeFs from '../../src/runtime/node/fs.js'
 
 // Type-only exports are absent from `Object.keys`; `SDK_NAME` and `SDK_VERSION` are internal.
 const SURFACE = [
@@ -227,6 +229,23 @@ describe('public surface', () => {
       expect(pkg.exports[subpath].require.default).toBe(esm.replace('/esm/', '/cjs/'))
       expect(pkg.exports[subpath].import.types).toBe(esm.replace(/\.js$/, '.d.ts'))
     }
+  })
+})
+
+describe('the node fs subpath', () => {
+  // Callers branch on these error classes, so they must be values, not type-only exports.
+  it('exports the facade, handle classes and error classes as values', () => {
+    expect(typeof nodeFs.OssFs).toBe('function')
+    expect(typeof nodeFs.ObjectFileHandle).toBe('function')
+    expect(typeof nodeFs.ReadOnlyFileHandle).toBe('function')
+    expect(typeof nodeFs.HandleClosedError).toBe('function')
+    expect(typeof nodeFs.PositionError).toBe('function')
+  })
+
+  it('exports the facade and error classes from the node entry as well', () => {
+    expect(typeof node.OssFs).toBe('function')
+    expect(typeof node.HandleClosedError).toBe('function')
+    expect(typeof node.PositionError).toBe('function')
   })
 })
 

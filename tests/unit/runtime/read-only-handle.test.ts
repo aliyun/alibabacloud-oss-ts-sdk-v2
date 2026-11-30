@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Client } from '../../../src/client.js'
-import { ObjectFileHandle, OssFs } from '../../../src/runtime/node/fs.js'
+import { HandleClosedError, ObjectFileHandle, OssFs, PositionError } from '../../../src/runtime/node/fs.js'
 import { StaticCredentialsProvider } from '../../../src/credentials/index.js'
 import { bytesBody } from '../../fixtures/mock-transport.js'
 import type { RequestMessage, RequestOptions } from '../../../src/transport/types.js'
@@ -79,6 +79,68 @@ function headResponse(size: number, extra: Record<string, string> = {}): { statu
       ...extra,
     },
   }
+}
+
+interface ScriptedGet {
+  headers?: Record<string, string>
+  body?: Uint8Array
+  error?: Error
+}
+
+/**
+ * A transport that returns GET responses verbatim: no Range slicing and no Content-Range
+ * synthesis, so consistency-check tests can serve non-compliant responses. Aborted signals
+ * reject before the scripted response is used.
+ */
+function scriptedClient(head: { headers: Record<string, string> }, gets: ScriptedGet[]) {
+  const requests: RequestMessage[] = []
+  const sendOptions: RequestOptions[] = []
+  let at = 0
+
+  const transport = {
+    requests,
+    sendOptions,
+    send: (request: RequestMessage, opts: RequestOptions) => {
+      requests.push(request)
+      sendOptions.push(opts)
+      if (opts.signal?.aborted) {
+        const error = new Error('The operation was aborted')
+        error.name = 'AbortError'
+        return Promise.reject(error)
+      }
+      if (request.method === 'HEAD') {
+        return Promise.resolve({
+          status: 'OK',
+          statusCode: 200,
+          headers: head.headers,
+          body: undefined,
+        })
+      }
+      const step = gets[Math.min(at, gets.length - 1)]
+      at += 1
+      if (step.error !== undefined) {
+        return Promise.reject(step.error)
+      }
+      return Promise.resolve({
+        status: 'OK',
+        statusCode: 200,
+        headers: step.headers ?? {},
+        body: step.body === undefined ? undefined : bytesBody(step.body),
+      })
+    },
+  }
+
+  const client = new Client(
+    {
+      endpoint: 'http://oss-cn-hangzhou.aliyuncs.com',
+      region: 'cn-hangzhou',
+      credentialsProvider: new StaticCredentialsProvider('ak', 'sk'),
+    },
+    (options) => {
+      options.transport = transport
+    },
+  )
+  return { client, transport }
 }
 
 function headResponseWithoutContentLength(extra: Record<string, string> = {}): { statusCode: number; headers: Record<string, string> } {
@@ -1131,5 +1193,296 @@ describe('ReadOnlyFileHandle', () => {
 
     const ranges = transport.requests.filter((r) => r.method === 'GET').map((r) => r.headers.get('range'))
     expect(ranges).toEqual(['bytes=0-1', 'bytes=2-3'])
+  })
+
+  it('rejects a response whose Content-Range start does not match the request', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { headers: { 'content-range': 'bytes 4-11/12' }, body: data.subarray(4) },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream()
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Range start mismatch')
+  })
+
+  it('rejects a response whose Content-Range end does not match the request', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { headers: { 'content-range': 'bytes 0-5/12' }, body: data.subarray(0, 6) },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream()
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Range end mismatch')
+  })
+
+  it('rejects a response whose Content-Range total size changed', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { headers: { 'content-range': 'bytes 0-11/99' }, body: data },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream()
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Object size changed')
+  })
+
+  it('rejects a response whose Last-Modified changed', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      {
+        headers: {
+          'content-range': 'bytes 0-11/12',
+          'last-modified': 'Sat, 02 Jan 2026 00:00:00 GMT',
+        },
+        body: data,
+      },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream()
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Last-Modified changed')
+  })
+
+  it('rejects a missing Content-Range when reading from a non-zero offset', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [{ body: data }])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream({ start: 6, autoClose: false })
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Missing or invalid Content-Range')
+
+    await expect(handle.read(new Uint8Array(5), 0, 5, 6)).rejects.toThrow('Missing or invalid Content-Range')
+  })
+
+  it('rejects an unparseable Content-Range when reading from a non-zero offset', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { headers: { 'content-range': 'items 6-11/12' }, body: data.subarray(6) },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream({ start: 6 })
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Missing or invalid Content-Range')
+  })
+
+  it('tolerates a missing Content-Range at offset 0 and reads the full body', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [{ body: data }])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream()
+    const chunks: Uint8Array[] = []
+    for await (const chunk of stream) {
+      chunks.push(chunk as Uint8Array)
+    }
+    expect(new TextDecoder().decode(concatBytes(chunks))).toBe('0123456789ab')
+  })
+
+  it('rejects a short Range response in a prefetch slot', async () => {
+    const data = objectBytes('0123456789ab')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { headers: { 'content-range': 'bytes 0-3/12' }, body: objectBytes('01') },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream({ enablePrefetch: true, prefetchNum: 2, chunkSize: 4 })
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('Short Range response')
+  })
+
+  it('readableWebStream aborts in-flight prefetch and closes the handle when a request fails', async () => {
+    const data = objectBytes('012345')
+    const { client, transport } = scriptedClient(headResponse(data.byteLength), [
+      { error: new Error('GetObject request failed') },
+      { headers: { 'content-range': 'bytes 2-3/6' }, body: objectBytes('23') },
+      { headers: { 'content-range': 'bytes 4-5/6' }, body: objectBytes('45') },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const webStream = await handle.readableWebStream({ enablePrefetch: true, prefetchNum: 3, chunkSize: 2 })
+    const reader = webStream.getReader()
+    await expect(reader.read()).rejects.toThrow('GetObject request failed')
+
+    expect(handle.closed).toBe(true)
+    expect(transport.requests.filter((r) => r.method === 'GET')).toHaveLength(3)
+    for (const options of transport.sendOptions.slice(1)) {
+      expect(options.signal?.aborted).toBe(true)
+    }
+  })
+
+  it('readableWebStream closes the handle when a passthrough request fails', async () => {
+    const data = objectBytes('012345')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { error: new Error('GetObject request failed') },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const webStream = await handle.readableWebStream()
+    const reader = webStream.getReader()
+    await expect(reader.read()).rejects.toThrow('GetObject request failed')
+    expect(handle.closed).toBe(true)
+  })
+
+  it('createReadStream closes the handle when a prefetch request fails', async () => {
+    const data = objectBytes('012345')
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { error: new Error('GetObject request failed') },
+      { headers: { 'content-range': 'bytes 2-3/6' }, body: objectBytes('23') },
+      { headers: { 'content-range': 'bytes 4-5/6' }, body: objectBytes('45') },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream({ enablePrefetch: true, prefetchNum: 3, chunkSize: 2 })
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow('GetObject request failed')
+    expect(handle.closed).toBe(true)
+  })
+
+  it('rejects non-integer and NaN read arguments with PositionError', async () => {
+    const { client } = ossClient([headResponse(10)])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    await expect(handle.read(new Uint8Array(10), NaN, 5)).rejects.toThrow('Invalid offset or length')
+    await expect(handle.read(new Uint8Array(10), 0, 1.5)).rejects.toThrow('Invalid offset or length')
+    await expect(handle.read(new Uint8Array(10), 0, 5, 2.5)).rejects.toThrow('Invalid position')
+    await expect(handle.read({ buffer: new Uint8Array(10), position: NaN })).rejects.toThrow('Invalid position')
+    await expect(handle.read(new Uint8Array(10), 0, 5, 2.5)).rejects.toBeInstanceOf(PositionError)
+
+    await handle.close()
+  })
+
+  it('exposes HandleClosedError for reads on a closed handle', async () => {
+    const { client } = ossClient([headResponse(10)])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+    await handle.close()
+
+    await expect(handle.read(new Uint8Array(1))).rejects.toBeInstanceOf(HandleClosedError)
+  })
+
+  it('normalizes non-positive prefetch parameters to the defaults', async () => {
+    const data = objectBytes('012345')
+    const { client, transport } = ossClient([headResponse(data.byteLength), { body: data }])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream({ enablePrefetch: true, prefetchNum: 0, chunkSize: -1 })
+    const chunks: Uint8Array[] = []
+    for await (const chunk of stream) {
+      chunks.push(chunk as Uint8Array)
+    }
+
+    expect(new TextDecoder().decode(concatBytes(chunks))).toBe('012345')
+    const ranges = transport.requests.filter((r) => r.method === 'GET').map((r) => r.headers.get('range'))
+    expect(ranges).toEqual(['bytes=0-5'])
+  })
+
+  it('normalizes NaN prefetch parameters to the defaults', async () => {
+    const data = objectBytes('012345')
+    const { client, transport } = ossClient([headResponse(data.byteLength), { body: data }])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const stream = await handle.createReadStream({ enablePrefetch: true, prefetchNum: NaN, chunkSize: NaN })
+    const chunks: Uint8Array[] = []
+    for await (const chunk of stream) {
+      chunks.push(chunk as Uint8Array)
+    }
+
+    expect(new TextDecoder().decode(concatBytes(chunks))).toBe('012345')
+    const ranges = transport.requests.filter((r) => r.method === 'GET').map((r) => r.headers.get('range'))
+    expect(ranges).toEqual(['bytes=0-5'])
+  })
+
+  it('normalizes a negative highWaterMark to the default', async () => {
+    const data = objectBytes('012345')
+    const { client } = ossClient([headResponse(data.byteLength), { body: data }])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const webStream = await handle.readableWebStream({ highWaterMark: -5 })
+    const reader = webStream.getReader()
+    const chunks: Uint8Array[] = []
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      chunks.push(value)
+    }
+    expect(new TextDecoder().decode(concatBytes(chunks))).toBe('012345')
+  })
+
+  it('reads an empty object as zero bytes and empty streams', async () => {
+    const { client, transport } = ossClient([headResponse(0)])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const { bytesRead } = await handle.read(new Uint8Array(4))
+    expect(bytesRead).toBe(0)
+
+    const stream = await handle.createReadStream({ autoClose: false })
+    const nodeChunks: Uint8Array[] = []
+    for await (const chunk of stream) {
+      nodeChunks.push(chunk as Uint8Array)
+    }
+    expect(nodeChunks).toHaveLength(0)
+
+    const webStream = await handle.readableWebStream({ autoClose: false })
+    const reader = webStream.getReader()
+    const { done } = await reader.read()
+    expect(done).toBe(true)
+
+    expect(transport.requests.filter((r) => r.method === 'GET')).toHaveLength(0)
+    await handle.close()
+  })
+
+  it('yields empty streams when start is past the object or past end', async () => {
+    const data = objectBytes('hello world')
+    const { client, transport } = ossClient([headResponse(data.byteLength), { body: data }])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key')
+
+    const pastEnd = await handle.createReadStream({ start: 20, autoClose: false })
+    const chunks: Uint8Array[] = []
+    for await (const chunk of pastEnd) {
+      chunks.push(chunk as Uint8Array)
+    }
+    expect(chunks).toHaveLength(0)
+
+    const inverted = await handle.createReadStream({ start: 6, end: 3, autoClose: false })
+    for await (const chunk of inverted) {
+      chunks.push(chunk as Uint8Array)
+    }
+    expect(chunks).toHaveLength(0)
+
+    expect(transport.requests.filter((r) => r.method === 'GET')).toHaveLength(0)
+    await handle.close()
+  })
+
+  it('stops a stream opened with an already-aborted signal', async () => {
+    const data = objectBytes('012345')
+    const controller = new AbortController()
+    const { client } = scriptedClient(headResponse(data.byteLength), [
+      { headers: { 'content-range': 'bytes 0-5/6' }, body: data },
+    ])
+    const handle = await new OssFs(client).openReadOnly('bucket', 'key', {
+      operation: { signal: controller.signal },
+    })
+    controller.abort()
+
+    const stream = await handle.createReadStream()
+    await expect(async () => {
+      for await (const chunk of stream) void chunk
+    }).rejects.toThrow()
+    expect(handle.closed).toBe(true)
   })
 })
