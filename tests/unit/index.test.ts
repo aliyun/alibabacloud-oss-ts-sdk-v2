@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as sdk from '../../src/index.js'
+import * as node from '../../src/runtime/node/index.js'
+import * as nodeFs from '../../src/runtime/node/fs.js'
 
 // Type-only exports are absent from `Object.keys`; `SDK_NAME` and `SDK_VERSION` are internal.
 const SURFACE = [
@@ -208,6 +210,42 @@ describe('public surface', () => {
       exports: Record<string, unknown>
     }
     expect(pkg.exports['./package.json']).toBe('./package.json')
+  })
+
+  // A sample can import a subpath the source tree happily resolves and the published package refuses, so the
+  // list a caller can reach is pinned here rather than only in a workflow build.
+  it('exports every runtime subpath and nothing else', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      exports: Record<string, Record<string, Record<string, string>>>
+    }
+    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './browser', './node', './node/fs', './package.json'])
+    const files: Record<string, string> = {
+      './node': './dist/esm/runtime/node/index.js',
+      './node/fs': './dist/esm/runtime/node/fs.js',
+      './browser': './dist/esm/runtime/browser/index.js',
+    }
+    for (const [subpath, esm] of Object.entries(files)) {
+      expect(pkg.exports[subpath].import.default).toBe(esm)
+      expect(pkg.exports[subpath].require.default).toBe(esm.replace('/esm/', '/cjs/'))
+      expect(pkg.exports[subpath].import.types).toBe(esm.replace(/\.js$/, '.d.ts'))
+    }
+  })
+})
+
+describe('the node fs subpath', () => {
+  // Callers branch on these error classes, so they must be values, not type-only exports.
+  it('exports the facade, handle classes and error classes as values', () => {
+    expect(typeof nodeFs.OssFs).toBe('function')
+    expect(typeof nodeFs.ObjectFileHandle).toBe('function')
+    expect(typeof nodeFs.ReadOnlyFileHandle).toBe('function')
+    expect(typeof nodeFs.HandleClosedError).toBe('function')
+    expect(typeof nodeFs.PositionError).toBe('function')
+  })
+
+  it('exports the facade and error classes from the node entry as well', () => {
+    expect(typeof node.OssFs).toBe('function')
+    expect(typeof node.HandleClosedError).toBe('function')
+    expect(typeof node.PositionError).toBe('function')
   })
 })
 
