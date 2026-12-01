@@ -10,7 +10,7 @@ import {
   PutBucket,
   StaticCredentialsProvider,
 } from '../../../src/index.js'
-import type { HttpTransport } from '../../../src/index.js'
+import type { Config, HttpTransport } from '../../../src/index.js'
 import { createNodeTransport } from '../../../src/runtime/node/index.js'
 
 const NAMES = ['OSS_TEST_ENDPOINT', 'OSS_TEST_REGION', 'OSS_TEST_ACCESS_KEY_ID', 'OSS_TEST_ACCESS_KEY_SECRET']
@@ -28,8 +28,18 @@ function valueOr(name: string, placeholder: string): string {
 
 export const live = NAMES.every((name) => value(name).length > 0)
 
-export function liveClient(options?: { id?: string; secret?: string; transport?: HttpTransport }): Client {
-  return new Client({
+// The account ID is separate from the four names above because only the agentic suites need it.
+export const liveAccountId = value('OSS_TEST_ACCOUNT_ID')
+export const liveRegion = value('OSS_TEST_REGION')
+export const liveAgentic = live && liveAccountId.length > 0
+
+export function liveConfig(options?: {
+  id?: string
+  secret?: string
+  transport?: HttpTransport
+  accountId?: string
+}): Config {
+  return {
     region: value('OSS_TEST_REGION'),
     endpoint: value('OSS_TEST_ENDPOINT'),
     transport: options?.transport ?? createNodeTransport(),
@@ -37,7 +47,19 @@ export function liveClient(options?: { id?: string; secret?: string; transport?:
       options?.id ?? valueOr('OSS_TEST_ACCESS_KEY_ID', 'unset-suite-is-skipped'),
       options?.secret ?? valueOr('OSS_TEST_ACCESS_KEY_SECRET', 'unset-suite-is-skipped'),
     ),
-  })
+    // An agentic client reports a placeholder as invalid only on its first request, which a skipped
+    // suite never makes.
+    accountId: options?.accountId ?? (liveAccountId.length > 0 ? liveAccountId : 'unset-suite-is-skipped'),
+  }
+}
+
+export function liveClient(options?: {
+  id?: string
+  secret?: string
+  transport?: HttpTransport
+  accountId?: string
+}): Client {
+  return new Client(liveConfig(options))
 }
 
 export function uniqueKey(label: string): string {

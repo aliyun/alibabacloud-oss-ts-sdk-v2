@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ListAgenticBucketsPaginator, ListBucketSpacesPaginator } from '../../../src/agentic/index.js'
 import {
   ListBucketsPaginator,
   ListMultipartUploadsPaginator,
@@ -150,5 +151,30 @@ describe('ListBucketsPaginator', () => {
     const client = new RecordingClient([page({ isTruncated: true, nextMarker: 'm-2' }), page({ isTruncated: false })])
     await drain(new ListBucketsPaginator({}, { limit: 6 }).pages(client))
     expect(client.inputs).toEqual([{ maxKeys: 6 }, { maxKeys: 6, marker: 'm-2' }])
+  })
+})
+
+describe('ListAgenticBucketsPaginator', () => {
+  it('follows the continuation token and overrides maxKeys', async () => {
+    const client = new RecordingClient([
+      page({ isTruncated: true, nextContinuationToken: 'tok-2' }),
+      page({ isTruncated: false }),
+    ])
+    await drain(new ListAgenticBucketsPaginator({}, { limit: 4 }).pages(client))
+    expect(client.inputs).toEqual([{ maxKeys: 4 }, { maxKeys: 4, continuationToken: 'tok-2' }])
+  })
+})
+
+describe('ListBucketSpacesPaginator', () => {
+  it('keeps the bucket and starts the walk at the first cursor', async () => {
+    const client = new RecordingClient([
+      page({ isTruncated: true, nextContinuationToken: 'tok-2' }),
+      page({ isTruncated: false }),
+    ])
+    await drain(new ListBucketSpacesPaginator({ bucket: 'b', prefix: 'p-' }, { limit: 2 }).pages(client))
+    expect(client.inputs).toEqual([
+      { bucket: 'b', prefix: 'p-', maxKeys: 2 },
+      { bucket: 'b', prefix: 'p-', maxKeys: 2, continuationToken: 'tok-2' },
+    ])
   })
 })

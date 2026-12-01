@@ -10,6 +10,29 @@ export enum UrlStyleType {
   VIRTUAL_HOSTED = 0,
   PATH = 1,
   CNAME = 2,
+  /** Virtual-hosted addressing whose leftmost label is a short alias, not the full bucket name. */
+  VIRTUAL_HOSTED_ALIAS = 3,
+}
+
+/**
+ * Rewrites the bucket name a client signs with, for clients whose buckets live in a special
+ * namespace. The URL is unaffected; pair it with an `EndpointProvider` when the host must change.
+ */
+export interface BucketNameResolver {
+  /** The name the signature covers, for an operation that addresses a bucket. */
+  buildBucketName(input: OperationInput): string
+}
+
+/**
+ * Builds an operation's complete URL, replacing the standard addressing rules. The provider owns
+ * the host and path; `UrlStyleType` is not consulted while one is set.
+ */
+export interface EndpointProvider {
+  /**
+   * The `scheme://host/path` to send, with the key already escaped. The client appends the query
+   * string and signs the result, so the signature covers what travels.
+   */
+  buildUrl(input: OperationInput): string
 }
 
 /** Bitmask values for SDK features a client may enable. */
@@ -39,6 +62,10 @@ export interface ClientOptions {
   featureFlags: number
   additionalHeaders?: string[]
   logger?: Logger
+  /** The name every request is signed with, in place of the bucket it addresses. */
+  bucketNameResolver?: BucketNameResolver
+  /** Builds the URL in place of the standard addressing rules. */
+  endpointProvider?: EndpointProvider
 }
 
 /** Changes the resolved options before the client builds from them. */

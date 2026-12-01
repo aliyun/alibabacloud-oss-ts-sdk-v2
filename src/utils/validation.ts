@@ -34,6 +34,16 @@ export function isValidObjectName(objectName?: string): boolean {
   return objectName !== undefined && objectName.length > 0 && objectName.length <= 1024
 }
 
+/** Whether the account ID is non-empty digits only. */
+export function isValidAccountId(accountId?: string): boolean {
+  if (accountId === undefined || accountId.length === 0) return false
+  for (let i = 0; i < accountId.length; i += 1) {
+    const c = accountId.charCodeAt(i)
+    if (c < CHAR_ZERO || c > CHAR_NINE) return false
+  }
+  return true
+}
+
 /** Reports whether the hostname is an IP literal. Expects IPv6 brackets and the port to be stripped. */
 export function isIpAddress(hostname: string): boolean {
   if (hostname.indexOf(':') >= 0) return true

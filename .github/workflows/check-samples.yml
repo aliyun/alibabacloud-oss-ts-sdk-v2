@@ -32,5 +32,5 @@ jobs:
         run: npx --no-install vite build
         working-directory: samples/browser
       - name: Compile Node samples
-        run: ../../node_modules/.bin/esbuild api/*.mjs scenario/*.mjs --bundle --platform=node --format=esm --outdir=dist
+        run: ../../node_modules/.bin/esbuild api/*.mjs agentic/*.mjs scenario/*.mjs --bundle --platform=node --format=esm --outdir=dist
         working-directory: samples/node

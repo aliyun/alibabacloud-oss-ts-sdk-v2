@@ -3,6 +3,7 @@ import type { Logger } from './log/logger.js'
 import type { Retryer } from './retry/types.js'
 import type { Signer } from './signer/types.js'
 import type { HttpTransport } from './transport/types.js'
+import type { BucketNameResolver, EndpointProvider } from './types.js'
 
 /** Configuration for the client. One of `region` / `endpoint` is required. */
 export interface Config {
@@ -41,6 +42,18 @@ export interface Config {
   usePathStyle?: boolean
   /** If the endpoint is a CName, set this flag to true. */
   useCname?: boolean
+  /**
+   * Uses the short-alias host form, i.e. `{bucket}-alias-{suffix}.endpoint`, for clients that
+   * address buckets in a special namespace. The full bucket name is still used for signing.
+   *
+   * Only the agentic clients honour this; a plain {@link Client} addresses as virtual-hosted.
+   */
+  useVirtualHostedAlias?: boolean
+  /**
+   * The Alibaba Cloud account ID, which agentic bucket names embed. Required by the agentic
+   * clients; must be digits only.
+   */
+  accountId?: string
   /** Forces the endpoint to be resolved as HTTP. */
   disableSsl?: boolean
   /** Skips server-certificate verification when set. Off by default and honoured on node alone. */
@@ -94,4 +107,15 @@ export interface Config {
 
   /** The HTTP transport to invoke API calls with. Defaults to the platform's own implementation. */
   transport?: HttpTransport
+
+  /**
+   * Rewrites the bucket name used in signing for a client whose buckets live in a special namespace.
+   * It does not change the URL; set `endpointProvider` for that.
+   */
+  bucketNameResolver?: BucketNameResolver
+  /**
+   * Builds each request's full URL, `scheme://host/path`, in place of the standard addressing rules.
+   * The client appends the query string and signs the result.
+   */
+  endpointProvider?: EndpointProvider
 }

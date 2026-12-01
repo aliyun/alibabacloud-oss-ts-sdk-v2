@@ -1,5 +1,22 @@
+import { OssError } from '../error/types.js'
+
 /** Which family of hostnames to derive from a region. */
 export type EndpointType = 'public' | 'internal' | 'dualstack' | 'accelerate'
+
+/** The longest DNS label allowed in a host name. */
+const MAX_HOST_LABEL_LENGTH = 63
+
+/**
+ * Rejects a host label that DNS cannot carry. Standard bucket names already fit; a name custom
+ * addressing builds may not.
+ */
+export function assertHostLabel(label: string): void {
+  if (label.length > MAX_HOST_LABEL_LENGTH) {
+    throw new OssError(
+      'the host label "' + label + '" exceeds the maximum length of ' + MAX_HOST_LABEL_LENGTH + ' characters',
+    )
+  }
+}
 
 /** An endpoint split into the parts the URL builder and the addressing rules need. */
 export interface ParsedEndpoint {
