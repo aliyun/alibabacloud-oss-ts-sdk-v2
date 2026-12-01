@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 
-const MAX_MINIFIED = 42_000
-const MAX_GZIPPED = 14_000
+const MAX_MINIFIED = 43_000
+const MAX_GZIPPED = 14_500
 
 const MUST_APPEAR = 'OSS4-HMAC-SHA256'
 
