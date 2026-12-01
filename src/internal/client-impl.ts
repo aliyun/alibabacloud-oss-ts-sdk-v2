@@ -105,6 +105,7 @@ function resolveHttpTransport(config: Config): HttpTransport {
 function resolveUrlStyle(config: Config): UrlStyleType {
   if (config.useCname === true) return UrlStyleType.CNAME
   if (config.usePathStyle === true) return UrlStyleType.PATH
+  if (config.useVirtualHostedAlias === true) return UrlStyleType.VIRTUAL_HOSTED_ALIAS
   return UrlStyleType.VIRTUAL_HOSTED
 }
 
@@ -143,6 +144,8 @@ function resolveClientOptions(config: Config): ClientOptions {
     featureFlags: resolveFeatureFlags(config),
     additionalHeaders: config.additionalHeaders,
     logger: config.logger,
+    bucketNameResolver: config.bucketNameResolver,
+    endpointProvider: config.endpointProvider,
   }
 }
 
@@ -351,13 +354,27 @@ export class ClientImpl {
     return endpoint
   }
 
+  /**
+   * The name the signature covers: the caller's, or the one the bucket name resolver yields. Only
+   * signing sees it; the URL is the endpoint provider's, or the caller's bucket as addressed. A
+   * resolved name may exceed the standard 63-character limit, so it is not re-validated here.
+   */
+  private resolveBucketName(input: OperationInput): string | undefined {
+    if (input.bucket === undefined) return undefined
+    return this.options.bucketNameResolver?.buildBucketName(input) ?? input.bucket
+  }
+
   private buildRequest(input: OperationInput, endpoint: ParsedEndpoint): RequestMessage {
     // A serializer's `HeaderFields` is adopted as-is; a plain record is copied into a fresh one.
     const headers = isHeaderFields(input.headers) ? input.headers : createHeaderFields(input.headers)
     headers.set('User-Agent', this.innerOptions.userAgent)
     this.addDetectedContentType(input, headers)
 
-    let url = endpoint.scheme + '://' + buildHostPath(input, endpoint.host, this.innerOptions.urlStyle)
+    const provider = this.options.endpointProvider
+    let url =
+      provider !== undefined
+        ? provider.buildUrl(input)
+        : endpoint.scheme + '://' + buildHostPath(input, endpoint.host, this.innerOptions.urlStyle)
     const parameters = input.parameters
     if (parameters !== undefined && Object.keys(parameters).length > 0) url += '?' + buildQueryString(parameters)
 
@@ -396,7 +413,7 @@ export class ClientImpl {
     const signingContext: SigningContext = {
       product: this.options.product,
       region: this.options.region,
-      bucket: input.bucket,
+      bucket: this.resolveBucketName(input),
       key: input.key,
       subResource,
       additionalHeaderNames: this.options.additionalHeaders,

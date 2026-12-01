@@ -16,6 +16,7 @@ Runnable Node samples. This directory is its own npm project: the samples import
 | Directory | Description |
 |---|---|
 | [api/](api/INDEX.md) | One sample per API operation |
+| [agentic/](agentic/INDEX.md) | One sample per agentic bucket API operation |
 | [scenario/](scenario/INDEX.md) | Cross-cutting tasks: presigning, STS credentials, cancellation |
 | `SampleConfig.mjs` | The client setup and error reporter every sample shares; not a sample itself |
 

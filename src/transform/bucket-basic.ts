@@ -179,6 +179,7 @@ export function serializePutBucket(request: PutBucketRequest): OperationInput {
   const headers = createHeaderFields(request.headers)
   setHeaderString(headers, 'x-oss-acl', request.acl)
   setHeaderString(headers, 'x-oss-resource-group-id', request.resourceGroupId)
+  setHeaderString(headers, 'x-oss-agentic-bucket', request.agenticBucket)
   setContentTypeIfAbsent(headers, 'application/xml')
   setDefaultContentMd5(headers, body === undefined ? undefined : toBase64(md5(utf8Encode(body))))
 

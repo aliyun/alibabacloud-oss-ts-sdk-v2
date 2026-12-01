@@ -4,7 +4,7 @@ export type { Config } from './config.js'
 
 // The resolved configuration, for a `ClientOptionsFn` passed to `new Client`
 export { FeatureFlagsType, UrlStyleType } from './types.js'
-export type { ClientOptions, ClientOptionsFn } from './types.js'
+export type { BucketNameResolver, ClientOptions, ClientOptionsFn, EndpointProvider } from './types.js'
 
 // The operation envelope, for `client.invokeOperation`
 export type {
