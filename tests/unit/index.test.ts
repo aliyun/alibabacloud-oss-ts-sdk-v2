@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import * as agentic from '../../src/agentic/index.js'
 import * as sdk from '../../src/index.js'
 import * as node from '../../src/runtime/node/index.js'
 import * as nodeFs from '../../src/runtime/node/fs.js'
@@ -94,9 +95,47 @@ const SURFACE = [
   'toOneShotSinkFactory',
 ]
 
+// The agentic feature ships on its own subpath, so its values are pinned separately from the main surface.
+const AGENTIC_SURFACE = [
+  'AgenticBucketClient',
+  'BucketSpaceHelper',
+  'CreateAgenticBucket',
+  'DeleteAgenticBucket',
+  'DeleteAgenticBucketEncryption',
+  'DeleteAgenticBucketPolicy',
+  'DeleteAgenticBucketPublicAccessBlock',
+  'DeleteAgenticBucketStorageQuota',
+  'GetAgenticBucket',
+  'GetAgenticBucketAcl',
+  'GetAgenticBucketEncryption',
+  'GetAgenticBucketPolicy',
+  'GetAgenticBucketPublicAccessBlock',
+  'GetAgenticBucketStorageQuota',
+  'GetAgenticBucketVersioning',
+  'ListAgenticBuckets',
+  'ListAgenticBucketsPaginator',
+  'ListBucketSpaces',
+  'ListBucketSpacesPaginator',
+  'PutAgenticBucketAcl',
+  'PutAgenticBucketEncryption',
+  'PutAgenticBucketPolicy',
+  'PutAgenticBucketPublicAccessBlock',
+  'PutAgenticBucketStatus',
+  'PutAgenticBucketStorageQuota',
+  'PutAgenticBucketVersioning',
+  'createBucketSpaceClient',
+]
+
 describe('public surface', () => {
   it('exports exactly the promised names and nothing else', () => {
     expect(Object.keys(sdk).sort()).toEqual(SURFACE)
+  })
+
+  // Importing the main entry must not pull the agentic feature in at all; it has its own subpath.
+  it('keeps the agentic feature out of the main entry', () => {
+    expect(Object.keys(sdk).filter((name) => /AgenticBucket|BucketSpace/.test(name))).toEqual([])
+    expect(sdk).not.toHaveProperty('AgenticBucketClient')
+    expect(sdk).not.toHaveProperty('createBucketSpaceClient')
   })
 
   it('exports the client and every command', () => {
@@ -178,6 +217,7 @@ describe('public surface', () => {
     expect(sdk.UrlStyleType.VIRTUAL_HOSTED).toBe(0)
     expect(sdk.UrlStyleType.PATH).toBe(1)
     expect(sdk.UrlStyleType.CNAME).toBe(2)
+    expect(sdk.UrlStyleType.VIRTUAL_HOSTED_ALIAS).toBe(3)
   })
 
   it('exports the feature-flag bits a ClientOptionsFn may change', () => {
@@ -218,8 +258,16 @@ describe('public surface', () => {
     const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
       exports: Record<string, Record<string, Record<string, string>>>
     }
-    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './browser', './node', './node/fs', './package.json'])
+    expect(Object.keys(pkg.exports).sort()).toEqual([
+      '.',
+      './agentic',
+      './browser',
+      './node',
+      './node/fs',
+      './package.json',
+    ])
     const files: Record<string, string> = {
+      './agentic': './dist/esm/agentic/index.js',
       './node': './dist/esm/runtime/node/index.js',
       './node/fs': './dist/esm/runtime/node/fs.js',
       './browser': './dist/esm/runtime/browser/index.js',
@@ -229,6 +277,24 @@ describe('public surface', () => {
       expect(pkg.exports[subpath].require.default).toBe(esm.replace('/esm/', '/cjs/'))
       expect(pkg.exports[subpath].import.types).toBe(esm.replace(/\.js$/, '.d.ts'))
     }
+  })
+})
+
+describe('the agentic subpath', () => {
+  it('exports exactly the promised names and nothing else', () => {
+    expect(Object.keys(agentic).sort()).toEqual(AGENTIC_SURFACE)
+  })
+
+  it('exports the client, the factories, every command and every paginator', () => {
+    expect(typeof agentic.AgenticBucketClient).toBe('function')
+    expect(typeof agentic.createBucketSpaceClient).toBe('function')
+    expect(typeof agentic.BucketSpaceHelper).toBe('function')
+    expect(typeof agentic.CreateAgenticBucket).toBe('function')
+    expect(typeof agentic.GetAgenticBucket).toBe('function')
+    expect(typeof agentic.PutAgenticBucketStatus).toBe('function')
+    expect(typeof agentic.ListBucketSpaces).toBe('function')
+    expect(typeof agentic.ListAgenticBucketsPaginator).toBe('function')
+    expect(typeof agentic.ListBucketSpacesPaginator).toBe('function')
   })
 })
 

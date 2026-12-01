@@ -29,6 +29,16 @@
         "default": "./dist/cjs/index.js"
       }
     },
+    "./agentic": {
+      "import": {
+        "types": "./dist/esm/agentic/index.d.ts",
+        "default": "./dist/esm/agentic/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/agentic/index.d.ts",
+        "default": "./dist/cjs/agentic/index.js"
+      }
+    },
     "./node": {
       "import": {
         "types": "./dist/esm/runtime/node/index.d.ts",

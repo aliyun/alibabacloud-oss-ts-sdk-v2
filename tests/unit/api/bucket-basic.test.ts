@@ -367,6 +367,21 @@ describe('PutBucket serialize', () => {
     })
   })
 
+  it('maps the parent agentic bucket name to its header', async () => {
+    const command = new PutBucket({
+      bucket: 'my-space',
+      agenticBucket: 'my-agentic-1234567890123456-cn-hangzhou-ab-apsr',
+    })
+
+    const serialized = await command.serialize(command.input)
+
+    expect(headersOf(serialized)).toEqual({
+      'x-oss-agentic-bucket': 'my-agentic-1234567890123456-cn-hangzhou-ab-apsr',
+      'Content-Type': 'application/xml',
+      'Content-MD5': EMPTY_BODY_MD5,
+    })
+  })
+
   it('writes both configuration children, StorageClass first', async () => {
     const command = new PutBucket({
       bucket: 'bucket-1',

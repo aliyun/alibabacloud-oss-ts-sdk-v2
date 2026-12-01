@@ -22,6 +22,12 @@ export interface PutBucketRequest extends RequestModel {
   acl?: string
   /** The ID of the resource group. Left unset, OSS assigns a resource group itself. */
   resourceGroupId?: string
+  /**
+   * Creates the bucket as a bucket space of this agentic bucket. Set it to the parent's full name,
+   * `{prefix}-{accountId}-{region}-ab-apsr`, not the short name. Sent as the
+   * `x-oss-agentic-bucket` header.
+   */
+  agenticBucket?: string
   /** The configuration information for the bucket. */
   createBucketConfiguration?: CreateBucketConfiguration
 }
