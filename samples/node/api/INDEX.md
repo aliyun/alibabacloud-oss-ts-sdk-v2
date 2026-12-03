@@ -94,6 +94,9 @@ Both read an object that already exists at the source key: `ProcessObject` needs
 | Set a bucket's policy | [PutBucketPolicy.mjs](PutBucketPolicy.mjs) | none |
 | Check a bucket's policy status | [GetBucketPolicyStatus.mjs](GetBucketPolicyStatus.mjs) | none |
 | Delete a bucket's policy | [DeleteBucketPolicy.mjs](DeleteBucketPolicy.mjs) | none |
+| Read a bucket's encryption rules | [GetBucketEncryption.mjs](GetBucketEncryption.mjs) | none |
+| Set a bucket's encryption rules | [PutBucketEncryption.mjs](PutBucketEncryption.mjs) | none |
+| Delete a bucket's encryption rules | [DeleteBucketEncryption.mjs](DeleteBucketEncryption.mjs) | none |
 
 `PutBucket` and `DeleteBucket` change the bucket, so pass a fresh name rather than reusing
 `OSS_BUCKET`: `PutBucket` fails if the name is already taken, and `DeleteBucket` fails unless the
