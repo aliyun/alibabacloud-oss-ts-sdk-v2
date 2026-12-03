@@ -46,7 +46,7 @@ npm pack
 ```
 
 ```bash
-# 在您的项目中，先在 package.json 中配置 "@alicloud/oss-v2": "^0.1.0-alpha.0"；
+# 在您的项目中，先在 package.json 中配置 "@alicloud/oss-v2": "^0.1.0"；
 # --no-save 会保留已配置的版本范围
 npm install --no-save ../alibabacloud-oss-ts-sdk-v2/alicloud-oss-v2-*.tgz
 ```
@@ -59,7 +59,7 @@ npm run build:har
 ```
 
 ```bash
-# 在您的项目中，先在 oh-package.json5 中配置 "@alicloud/oss-v2": "^0.1.0-alpha.0"
+# 在您的项目中，先在 oh-package.json5 中配置 "@alicloud/oss-v2": "^0.1.0"
 ohpm install --no-save ../alibabacloud-oss-ts-sdk-v2/alicloud-oss-v2-*.har
 ```
 

@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@alicloud/credentials": "^2.4.7",
-    "@alicloud/oss-v2": "^0.1.0-alpha.0"
+    "@alicloud/oss-v2": "^0.1.0"
   },
   "devDependencies": {
     "vite": "^6.0.0"

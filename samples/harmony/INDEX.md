@@ -5,7 +5,7 @@ not published to ohpm, so [entry/oh-package.json5](entry/oh-package.json5) depen
 from this repository. Build it once, then install:
 
     npm install                                             # in the repo root
-    npm run build:har                                       # writes alicloud-oss-v2-0.1.0-alpha.0.har
+    npm run build:har                                       # writes alicloud-oss-v2-0.1.0.har
     cd samples/harmony
     ohpm install --all
 

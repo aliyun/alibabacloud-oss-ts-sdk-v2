@@ -46,7 +46,7 @@ npm pack
 ```
 
 ```bash
-# in your project, with "@alicloud/oss-v2": "^0.1.0-alpha.0" in package.json;
+# in your project, with "@alicloud/oss-v2": "^0.1.0" in package.json;
 # --no-save leaves that version range as written
 npm install --no-save ../alibabacloud-oss-ts-sdk-v2/alicloud-oss-v2-*.tgz
 ```
@@ -59,7 +59,7 @@ npm run build:har
 ```
 
 ```bash
-# in your project, with "@alicloud/oss-v2": "^0.1.0-alpha.0" in oh-package.json5
+# in your project, with "@alicloud/oss-v2": "^0.1.0" in oh-package.json5
 ohpm install --no-save ../alibabacloud-oss-ts-sdk-v2/alicloud-oss-v2-*.har
 ```
 
