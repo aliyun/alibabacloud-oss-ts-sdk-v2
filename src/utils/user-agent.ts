@@ -2,7 +2,7 @@
 export const SDK_NAME = 'alibabacloud-ts-sdk-v2'
 
 /** Must equal `version` in package.json; `tests/unit/utils/user-agent.test.ts` enforces it. */
-export const SDK_VERSION = '0.1.0-alpha.0'
+export const SDK_VERSION = '0.1.0'
 
 /** Builds `<name>/<version> (<platform>)/<extra>`. The suffix is appended. */
 export function buildUserAgent(platform?: string, extra?: string): string {
