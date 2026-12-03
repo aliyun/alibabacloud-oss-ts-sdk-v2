@@ -109,6 +109,40 @@ describe('SignerV1', () => {
     expect(request.headers.get('Authorization')).toBe('OSS ak:x3E5TgOvl/i7PN618s5mEvpJDYk=')
   })
 
+  it('signs the bucket configuration sub-resources of the bucket API groups', async () => {
+    const subResources = [
+      'bucketArchiveDirectRead',
+      'cors',
+      'encryption',
+      'httpsConfig',
+      'logging',
+      'policy',
+      'policyStatus',
+      'publicAccessBlock',
+      'quota',
+      'referer',
+      'requestPayment',
+      'transferAcceleration',
+    ]
+
+    for (const subResource of subResources) {
+      const request: RequestMessage = {
+        method: 'GET',
+        url: 'http://examplebucket.oss-cn-hangzhou.aliyuncs.com/?' + subResource,
+        headers: createHeaderFields({ 'x-oss-date': 'Wed, 28 Dec 2022 10:27:41 GMT' }),
+      }
+      const ctx = context({
+        authHeader: true,
+        credentials: { accessKeyId: 'ak', accessKeySecret: 'sk' },
+        bucket: 'examplebucket',
+        signTime: new Date(Date.UTC(2022, 11, 28, 10, 27, 41)),
+      })
+      await new SignerV1().sign(request, ctx)
+
+      expect(ctx.stringToSign.endsWith('/examplebucket/?' + subResource)).toBe(true)
+    }
+  })
+
   it('sets the Date header from signTime when the caller supplied none', async () => {
     const request: RequestMessage = { method: 'GET', url: 'http://b.oss-cn-hangzhou.aliyuncs.com/k', headers: createHeaderFields({}) }
     await new SignerV1().sign(

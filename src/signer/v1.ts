@@ -20,6 +20,9 @@ const REQUIRED_SIGNED_PARAMETERS = [
   'restore', 'callback', 'callback-var', 'versions', 'versioning', 'versionId',
   'sequential', 'continuation-token', 'regionList', 'cloudboxes', 'symlink',
   'resourceGroup', 'cleanRestoredObject',
+  'cors', 'encryption', 'logging', 'policy', 'policyStatus', 'publicAccessBlock',
+  'requestPayment', 'quota', 'transferAcceleration', 'httpsConfig',
+  'bucketArchiveDirectRead', 'referer',
 ]
 
 function parseQuery(url: string): Record<string, string> {
