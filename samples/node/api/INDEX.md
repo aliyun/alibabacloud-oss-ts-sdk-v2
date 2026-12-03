@@ -115,9 +115,6 @@ Both read an object that already exists at the source key: `ProcessObject` needs
 | Set a bucket's HTTPS config | [PutBucketHttpsConfig.mjs](PutBucketHttpsConfig.mjs) | none |
 | Read a bucket's archive direct read | [GetBucketArchiveDirectRead.mjs](GetBucketArchiveDirectRead.mjs) | none |
 | Set a bucket's archive direct read | [PutBucketArchiveDirectRead.mjs](PutBucketArchiveDirectRead.mjs) | none |
-| Read a bucket's website configuration | [GetBucketWebsite.mjs](GetBucketWebsite.mjs) | none |
-| Set a bucket's website configuration | [PutBucketWebsite.mjs](PutBucketWebsite.mjs) | none |
-| Delete a bucket's website configuration | [DeleteBucketWebsite.mjs](DeleteBucketWebsite.mjs) | none |
 
 `PutBucket` and `DeleteBucket` change the bucket, so pass a fresh name rather than reusing
 `OSS_BUCKET`: `PutBucket` fails if the name is already taken, and `DeleteBucket` fails unless the
