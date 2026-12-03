@@ -2,7 +2,23 @@
   "name": "@alicloud/oss-v2",
   "version": "0.1.0-alpha.0",
   "description": "Alibaba Cloud OSS SDK v2 for TypeScript (node / browser / OpenHarmony)",
+  "keywords": [
+    "alibaba cloud",
+    "oss",
+    "object storage",
+    "sdk",
+    "typescript"
+  ],
+  "homepage": "https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2#readme",
+  "bugs": {
+    "url": "https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2/issues"
+  },
   "license": "Apache-2.0",
+  "author": "Alibaba Cloud SDK",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2.git"
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {
@@ -96,6 +112,7 @@
     "build": "npm run clean && npm run build:esm && npm run build:cjs",
     "build:esm": "tsc -p tsconfig.esm.json",
     "build:cjs": "tsc -p tsconfig.cjs.json && node scripts/finish-cjs.mjs",
+    "prepublishOnly": "npm run build",
     "stage:har": "npm run build && node scripts/stage-har.mjs",
     "build:har": "npm run stage:har && node scripts/build-har.mjs",
     "test:harmony": "node scripts/run-harmony-test.mjs",
