@@ -107,6 +107,8 @@ Both read an object that already exists at the source key: `ProcessObject` needs
 | Read a bucket's storage quota | [GetBucketStorageQuota.mjs](GetBucketStorageQuota.mjs) | none |
 | Set a bucket's storage quota | [PutBucketStorageQuota.mjs](PutBucketStorageQuota.mjs) | none |
 | Delete a bucket's storage quota | [DeleteBucketStorageQuota.mjs](DeleteBucketStorageQuota.mjs) | none |
+| Read a bucket's transfer acceleration | [GetBucketTransferAcceleration.mjs](GetBucketTransferAcceleration.mjs) | none |
+| Set a bucket's transfer acceleration | [PutBucketTransferAcceleration.mjs](PutBucketTransferAcceleration.mjs) | none |
 
 `PutBucket` and `DeleteBucket` change the bucket, so pass a fresh name rather than reusing
 `OSS_BUCKET`: `PutBucket` fails if the name is already taken, and `DeleteBucket` fails unless the
