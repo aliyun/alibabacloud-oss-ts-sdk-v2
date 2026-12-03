@@ -81,6 +81,9 @@ Both read an object that already exists at the source key: `ProcessObject` needs
 | List object versions and delete markers | [ListObjectVersions.mjs](ListObjectVersions.mjs) | key prefix (default `sample/`) |
 | Read a bucket's Referer configuration | [GetBucketReferer.mjs](GetBucketReferer.mjs) | none |
 | Set a bucket's Referer whitelist | [PutBucketReferer.mjs](PutBucketReferer.mjs) | referer URLs (variadic) |
+| Read a bucket's Block Public Access configuration | [GetBucketPublicAccessBlock.mjs](GetBucketPublicAccessBlock.mjs) | none |
+| Enable or disable Block Public Access | [PutBucketPublicAccessBlock.mjs](PutBucketPublicAccessBlock.mjs) | `true` or `false` (default `true`) |
+| Delete a bucket's Block Public Access configuration | [DeleteBucketPublicAccessBlock.mjs](DeleteBucketPublicAccessBlock.mjs) | none |
 
 `PutBucket` and `DeleteBucket` change the bucket, so pass a fresh name rather than reusing
 `OSS_BUCKET`: `PutBucket` fails if the name is already taken, and `DeleteBucket` fails unless the
