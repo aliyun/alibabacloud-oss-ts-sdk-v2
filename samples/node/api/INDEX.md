@@ -102,6 +102,8 @@ Both read an object that already exists at the source key: `ProcessObject` needs
 | Disable a bucket's access logging | [DeleteBucketLogging.mjs](DeleteBucketLogging.mjs) | none |
 | Read a bucket's request payment | [GetBucketRequestPayment.mjs](GetBucketRequestPayment.mjs) | none |
 | Set a bucket's request payment | [PutBucketRequestPayment.mjs](PutBucketRequestPayment.mjs) | none |
+| Read a bucket's access monitor | [GetBucketAccessMonitor.mjs](GetBucketAccessMonitor.mjs) | none |
+| Set a bucket's access monitor | [PutBucketAccessMonitor.mjs](PutBucketAccessMonitor.mjs) | none |
 
 `PutBucket` and `DeleteBucket` change the bucket, so pass a fresh name rather than reusing
 `OSS_BUCKET`: `PutBucket` fails if the name is already taken, and `DeleteBucket` fails unless the
