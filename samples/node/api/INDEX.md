@@ -84,6 +84,9 @@ Both read an object that already exists at the source key: `ProcessObject` needs
 | Read a bucket's Block Public Access configuration | [GetBucketPublicAccessBlock.mjs](GetBucketPublicAccessBlock.mjs) | none |
 | Enable or disable Block Public Access | [PutBucketPublicAccessBlock.mjs](PutBucketPublicAccessBlock.mjs) | `true` or `false` (default `true`) |
 | Delete a bucket's Block Public Access configuration | [DeleteBucketPublicAccessBlock.mjs](DeleteBucketPublicAccessBlock.mjs) | none |
+| Read a bucket's CORS rules | [GetBucketCors.mjs](GetBucketCors.mjs) | none |
+| Set a bucket's CORS rules | [PutBucketCors.mjs](PutBucketCors.mjs) | allowed origin (default `https://www.example.com`) |
+| Delete a bucket's CORS rules | [DeleteBucketCors.mjs](DeleteBucketCors.mjs) | none |
 
 `PutBucket` and `DeleteBucket` change the bucket, so pass a fresh name rather than reusing
 `OSS_BUCKET`: `PutBucket` fails if the name is already taken, and `DeleteBucket` fails unless the
