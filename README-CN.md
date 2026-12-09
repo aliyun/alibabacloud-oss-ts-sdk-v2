@@ -29,6 +29,7 @@ alibabacloud-oss-ts-sdk-v2 是 OSS 面向 TypeScript 的第二版 SDK。
 - 支持平台：
   - Node.js
   - 浏览器
+  - React Native
   - OpenHarmony（ArkTS）
 
 ## 安装方法
