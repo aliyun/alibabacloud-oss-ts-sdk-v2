@@ -3,6 +3,19 @@
   "version": "0.1.0",
   "description": "Alibaba Cloud OSS SDK v2 for OpenHarmony",
   "main": "Index.ets",
+  "author": {
+    "name": "Alibaba Cloud OSS SDK",
+    "email": "sdk-team@alibabacloud.com"
+  },
+  "homepage": "https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2",
+  "repository": "https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2",
   "license": "Apache-2.0",
+  "keywords": [
+    "alibaba cloud",
+    "oss",
+    "object storage",
+    "sdk",
+    "typescript"
+  ],
   "dependencies": {}
 }
