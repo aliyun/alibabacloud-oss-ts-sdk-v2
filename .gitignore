@@ -5,6 +5,9 @@ package-lock.json
 dist/
 coverage/
 /ohos-har/oss-v2/.test/
+# Copied from the repository root by scripts/stage-har.mjs so hvigor packs them into the har.
+/ohos-har/oss-v2/CHANGELOG.md
+/ohos-har/oss-v2/LICENSE
 reference/
 alicloud-oss-v2-*.tgz
 alicloud-oss-v2-*.har
