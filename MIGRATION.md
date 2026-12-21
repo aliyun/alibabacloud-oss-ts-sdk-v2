@@ -4,6 +4,8 @@
 
 This guide describes how to upgrade the OSS SDK for TypeScript/JavaScript from V1 (`ali-oss`) to V2 (`@alicloud/oss-v2`).
 
+For the Harmony OS (ArkTS) har, which upgrades from V1 (`@aliyun/oss`) to V2 (`@alicloud/oss-v2`), see the [Harmony migration guide](ohos-har/oss-v2/MIGRATION.md).
+
 ## Major breaking changes
 
 - V2 requires Node.js 22 or later.

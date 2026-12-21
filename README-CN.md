@@ -137,6 +137,8 @@ try {
 
 如果你正从 V1（[ali-oss](https://github.com/ali-sdk/ali-oss)）升级，请参阅[迁移指南](MIGRATION_CN.md)，了解 API 变更、配置方式、错误处理等详细对比。
 
+如果你正从鸿蒙 SDK V1（`@aliyun/oss`）升级到 v2 HAR，请参阅[鸿蒙迁移指南](ohos-har/oss-v2/MIGRATION-CN.md)。
+
 ## 许可协议
 
 Apache License 2.0，请参阅 [LICENSE](./LICENSE)。

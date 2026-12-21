@@ -132,6 +132,10 @@ async function getHelloChecked(): Promise<void> {
 完整列出了上述平台限制。Node 与浏览器示例位于同级的
 [samples](https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2/tree/main/samples) 目录。
 
+## 迁移指南
+
+如果您正从 V1（`@aliyun/oss`，同一服务的鸿蒙 SDK）升级，请参阅[迁移指南](MIGRATION-CN.md)，了解 API 变更、配置方式、错误处理等详细对比。
+
 ## 许可协议
 
 Apache License 2.0，请参阅 [LICENSE](./LICENSE)。
