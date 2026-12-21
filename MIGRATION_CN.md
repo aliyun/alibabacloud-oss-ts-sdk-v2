@@ -4,6 +4,8 @@
 
 本部分介绍如何从 V1 版本 (`ali-oss`) 迁移到 V2 版本 (`@alicloud/oss-v2`)。
 
+如需将鸿蒙 (ArkTS) HAR 从 V1 版本 (`@aliyun/oss`) 迁移到 V2 版本 (`@alicloud/oss-v2`)，请参阅[鸿蒙迁移指南](ohos-har/oss-v2/MIGRATION-CN.md)。
+
 ## 主要破坏性变更
 
 - V2 要求 Node.js 22 或更高版本。

@@ -144,6 +144,8 @@ credentials from your own backend instead.
 
 If you are upgrading from V1 ([ali-oss](https://github.com/ali-sdk/ali-oss)), see the [Migration Guide](MIGRATION.md) for a detailed comparison of API changes, configuration, error handling, and more.
 
+If you are upgrading the Harmony OS SDK V1 (`@aliyun/oss`) to this v2 har, see the [Harmony Migration Guide](ohos-har/oss-v2/MIGRATION.md).
+
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).

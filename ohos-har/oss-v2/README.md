@@ -137,6 +137,10 @@ its [INDEX.md](https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2/blob/main/sa
 carries the platform limitations in full. Node and browser samples live beside it in
 [samples](https://github.com/aliyun/alibabacloud-oss-ts-sdk-v2/tree/main/samples).
 
+## Migration Guide
+
+If you are upgrading from V1 (`@aliyun/oss`), the Harmony OS SDK for the same service, see the [Migration Guide](MIGRATION.md) for a detailed comparison of API changes, configuration, error handling, and more.
+
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).
